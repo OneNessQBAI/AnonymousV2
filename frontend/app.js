@@ -219,6 +219,7 @@ const providerModel = $("#providerModel");
 const providerKey = $("#providerKey");
 const providerHint = $("#providerHint");
 const providerRefresh = $("#providerRefresh");
+const providerForgetKey = $("#providerForgetKey");
 
 function providerSummary(info) {
   const shape = info.openai_style ? "openai · /chat/completions" : "ollama · /api/chat";
@@ -234,7 +235,7 @@ async function loadProvider() {
     providerBase.value = info.base_url || "";
     providerModel.value = info.model || "";
     providerKey.value = "";
-    providerKey.placeholder = info.api_key_set ? `unchanged (${info.api_key_hint})` : "paste the key";
+    providerKey.placeholder = info.api_key_set ? `unchanged (${info.api_key_hint})` : "no key stored";
     providerHint.textContent = providerSummary(info);
     providerHint.title = `${info.env_path || ""}\nfleet: ${(info.fleet_models || []).join(", ")}`;
   } catch (error) {
@@ -268,6 +269,32 @@ async function saveProvider() {
   } catch (error) {
     providerHint.textContent = `apply failed: ${String(error.message || error)}`;
     setTicker("provider update failed");
+  }
+}
+
+/* The key field is "unchanged" when it is left empty, so clearing it and
+   pressing apply used to hand the old key straight back.  "forget key" is the
+   explicit removal: the backend empties the live setting and rewrites .env. */
+async function forgetProviderKey() {
+  if (!providerForgetKey) return;
+  const ok = window.confirm(
+    "Remove the stored API key?\n\n" +
+      "The key is deleted from .env and from the running backend. " +
+      "The provider will answer as an anonymous client until a new key is entered."
+  );
+  if (!ok) return;
+  providerHint.textContent = "removing the key…";
+  try {
+    const info = await api("/api/provider", { method: "POST", body: JSON.stringify({ clear_key: true }) });
+    providerKey.value = "";
+    providerKey.placeholder = "no key stored";
+    providerHint.textContent = `key removed · ${providerSummary(info)}`;
+    providerHint.title = `${info.env_path || ""}\nfleet: ${(info.fleet_models || []).join(", ")}`;
+    setTicker("provider key removed");
+    await refreshHealth();
+  } catch (error) {
+    providerHint.textContent = `key removal failed: ${String(error.message || error)}`;
+    setTicker("provider key removal failed");
   }
 }
 
@@ -2595,6 +2622,7 @@ function wire() {
     });
   }
   if (providerRefresh) providerRefresh.addEventListener("click", () => loadProvider());
+  if (providerForgetKey) providerForgetKey.addEventListener("click", () => forgetProviderKey());
 
   swarmForm.addEventListener("submit", (event) => {
     event.preventDefault();

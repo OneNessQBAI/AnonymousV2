@@ -306,11 +306,19 @@ class ProviderIn(BaseModel):
     Every field is optional: an empty string keeps the current value, so the
     form can be submitted with only the model changed.  The key is never
     echoed back - :func:`main.provider_get` returns only ``api_key_set``.
+
+    ``clear_key`` is the one exception to "empty means unchanged": it is the
+    explicit way to *remove* a stored key.  Without it an operator who clears
+    the key field and presses apply gets the old key back, because an empty
+    field cannot be told apart from "leave it alone".
     """
 
     provider: str = Field(default="", max_length=40)
     base_url: str = Field(default="", max_length=500)
     api_key: str = Field(default="", max_length=500)
+    #: Remove the stored key: the live setting is emptied and ``.env`` is
+    #: rewritten with an empty ``AV2_OLLAMA_API_KEY``.
+    clear_key: bool = False
     model: str = Field(default="", max_length=200)
     #: Optional comma-separated or JSON list of extra fleet models.
     fleet_models: list[str] | str = Field(default_factory=list)

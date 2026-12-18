@@ -370,11 +370,18 @@ runtime — no restart, no file editing — and persists the values to `.env`:
 
 ```
 GET  /api/provider   → current endpoint, model, key hint, reachability
-POST /api/provider   → {provider, base_url, model, api_key, fleet_models}
+POST /api/provider   → {provider, base_url, model, api_key, fleet_models, clear_key}
 ```
 
 Empty fields keep their current value; the key is written to `.env` but never
 returned by the API (only a masked hint such as `sk-a…9f3c`).
+
+**Removing the key.** Because an empty `api_key` field means *unchanged*, the
+panel cannot remove a key by clearing the field - it would just hand the old
+key back. The **forget key** button next to *apply and test* posts
+`{"clear_key": true}`, which empties the key in the running backend and
+rewrites `.env` with an empty `AV2_OLLAMA_API_KEY`. Asking for a new key and
+`clear_key` at the same time is a 400 rather than a silent conflict.
 
 ## Rounds: up to 50, or until done
 

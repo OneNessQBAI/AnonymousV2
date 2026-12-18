@@ -604,3 +604,38 @@ POST /api/learning/1/usage success                  -> uses=1, successes=1, conf
 GET  /                                              -> Learning Board panel served
 ```
 
+## The Provider panel can finally remove a key (2026-12-18)
+
+The key was cleared in the UI, but the key did not go away - and the reason
+was a rule, not a bug in the button: `POST /api/provider` treats an empty
+`api_key` field as *unchanged* (so the form can change only the model), which
+means clearing the field and pressing apply handed the old key straight back.
+The only way to drop it was to edit `.env` by hand.
+
+* **`clear_key`** - a new explicit flag on `ProviderIn`. It empties the live
+  setting and rewrites `.env` with an empty `AV2_OLLAMA_API_KEY`. Asking for
+  a new key and `clear_key` together is a 400, not a silent conflict.
+  `_requested_key()` in `backend/app/main.py` is the single place that decides
+  between "unchanged", "this key" and "no key".
+* **"forget key" button** - next to *apply and test* in the Provider panel.
+  It confirms, posts `{"clear_key": true}` and refreshes the health pill.
+* **`.env` is now rewritten byte for byte.** `_write_env` reads the raw bytes
+  and writes them back with `newline=""`, so a CRLF `.env` stays CRLF. Before
+  this, every write through the panel silently converted the file to LF.
+* **The stored key was removed** - `AV2_OLLAMA_API_KEY` in the repository
+  `.env` is empty, the running backend holds no key, and a fresh start comes
+  up `status=ok` with `api_key_set=false`. The endpoint is reachable
+  anonymously, so `/api/health` still reports `ollama=true`; inference itself
+  needs a key, entered through the same panel.
+* **The sandbox workspace was wiped** - `POST /api/files/clear` emptied
+  `/work` in `av2-kali` (7 entries -> 0) and reset the agent terminals.
+
+```
+python -m pytest -q                    66 passed (56 before + 10 new)
+node --check frontend/app.js            clean
+POST /api/provider {"clear_key":true}  -> api_key_set=false, api_key_hint=""
+.env                                   AV2_OLLAMA_API_KEY= (empty), CRLF kept
+GET  /api/health                       -> status=ok, provider=venice
+GET  /api/files                        -> count=0 (workspace empty)
+```
+

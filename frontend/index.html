@@ -88,7 +88,10 @@
             <label>endpoint <input id="providerBase" placeholder="https://ollama.com/v1" autocomplete="off" spellcheck="false" /></label>
             <label>model <input id="providerModel" placeholder="deepseek-v4.1-flash:cloud" autocomplete="off" spellcheck="false" /></label>
             <label>api key <input id="providerKey" type="password" placeholder="unchanged" autocomplete="off" /></label>
-            <button class="mini" type="submit">apply and test</button>
+            <div class="provider-actions">
+              <button class="mini" type="submit">apply and test</button>
+              <button id="providerForgetKey" class="ghost mini danger" type="button" title="remove the stored key from .env and from the running backend">forget key</button>
+            </div>
           </form>
           <p id="providerHint" class="hint">—</p>
         </section>

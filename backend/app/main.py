@@ -92,13 +92,39 @@ def _mask_key(key: str) -> str:
     return f"{text[:4]}…{text[-4:]}"
 
 
+def _requested_key(payload: ProviderIn) -> str | None:
+    """The key the operator asked for, or ``None`` to leave the key alone.
+
+    An empty ``api_key`` field means "unchanged" - that is what lets the form
+    change only the model - so clearing the field and pressing apply used to
+    hand the old key straight back.  ``clear_key`` is the explicit request to
+    remove the stored key, and asking for both at once is an error rather
+    than a silently resolved conflict.
+    """
+    key = payload.api_key.strip()
+    if payload.clear_key:
+        if key:
+            raise ValueError("clear_key and api_key cannot both be set")
+        return ""
+    return key or None
+
+
 def _write_env(updates: dict[str, str]) -> Path:
     """Rewrite only the given AV2_* keys, keeping every other line intact."""
     path = _env_path()
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # Read the bytes and write them back with newline="": the universal
+        # newline translation would turn a CRLF .env into an LF one (and the
+        # write would double the carriage returns), so the file is kept byte
+        # for byte apart from the keys that actually changed.
+        raw = path.read_bytes().decode("utf-8")
     except OSError:
-        lines = []
+        raw = ""
+    lines = raw.splitlines()
+    # Keep the file's own line endings: a Windows .env is CRLF and rewriting it
+    # as LF would change every byte of a file the operator may have edited by
+    # hand.
+    newline = "\r\n" if "\r\n" in raw else "\n"
     pending = {key: str(value) for key, value in updates.items() if key in ENV_WRITABLE}
     seen: set[str] = set()
     out: list[str] = []
@@ -119,7 +145,11 @@ def _write_env(updates: dict[str, str]) -> Path:
             out.append("")
         out.append("# Written by the operator console (/api/provider).")
         out.extend(f"{key}={pending[key]}" for key in missing)
-    path.write_text("\n".join(out).rstrip("\n") + "\n", encoding="utf-8")
+    path.write_text(
+        newline.join(out).rstrip("\r\n") + newline,
+        encoding="utf-8",
+        newline="",
+    )
     return path
 
 
@@ -317,6 +347,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         restart - because :class:`OllamaClient` reads the settings on every call;
         only the cached ``openai_style`` flag has to be recomputed, which is what
         ``refresh()`` does.
+
+        ``clear_key`` removes the stored key.  It has to be explicit: an empty
+        ``api_key`` field means "leave the key alone", so clearing the field and
+        pressing apply used to hand the old key straight back.  Asking for both
+        at once is refused rather than silently resolved.
         """
         orch = _orchestrator(request)
         updates: dict[str, str] = {}
@@ -328,10 +363,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if base_url:
             settings.ollama_base_url = base_url
             updates["AV2_OLLAMA_BASE_URL"] = base_url
-        key = payload.api_key.strip()
-        if key:
-            settings.ollama_api_key = key
-            updates["AV2_OLLAMA_API_KEY"] = key
+        try:
+            wanted = _requested_key(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if wanted is not None:
+            settings.ollama_api_key = wanted
+            updates["AV2_OLLAMA_API_KEY"] = wanted
         model = payload.model.strip()
         if model:
             settings.planner_model = model

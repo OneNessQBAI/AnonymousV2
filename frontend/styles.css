@@ -1017,6 +1017,8 @@ button.danger:hover,
 }
 .sidebar .provider-form input:focus { border-color: rgba(52, 211, 153, 0.45); }
 .sidebar .provider-form button { justify-self: end; }
+.sidebar .provider-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.sidebar .provider-actions button { justify-self: auto; }
 
 .memory-list,
 .skill-list {
